@@ -1,0 +1,31 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# ---- Node / frontend ----
+node_modules/
+frontend/node_modules/
+frontend/.vite/
+*.log
+npm-debug.log*
+
+# ---- Environment and secrets ----
+.env
+.env.*
+
+# ---- Editors and OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Generated outputs (recreated by running the simulator) ----
+/benchmark_results.csv
+/web_server_logs_results.csv
