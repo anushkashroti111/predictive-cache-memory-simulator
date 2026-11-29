@@ -1,0 +1,3 @@
+workload,policy,input_accesses,unique_urls,total_steps,evaluated_predictions,correct_predictions,incorrect_predictions,hits,misses,accuracy,latency_ms,top_3_pages
+clothing,frequency_recency,165474,218,165473,165473,3567,161906,3567,161906,2.16,893.39,"[""/cat-2/b4"", ""/cat-1/a2"", ""/cat-1/a11""]"
+clothing,transition,165474,218,165473,165473,17855,147618,17855,147618,10.79,2448.8,"[""/cat-2/b4"", ""/cat-1/a2"", ""/cat-1/a11""]"

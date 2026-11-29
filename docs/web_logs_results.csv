@@ -1,0 +1,3 @@
+workload,policy,input_accesses,unique_urls,total_steps,evaluated_predictions,correct_predictions,incorrect_predictions,hits,misses,accuracy,latency_ms,top_3_pages
+web-server-logs,frequency_recency,5000,33,4999,4999,168,4831,168,4831,3.36,32.29,"[""/about"", ""/api/v2/shipping/rates"", ""/api/v2/wishlist""]"
+web-server-logs,transition,5000,33,4999,4999,167,4832,167,4832,3.34,47.77,"[""/about"", ""/api/v2/shipping/rates"", ""/api/v2/wishlist""]"
