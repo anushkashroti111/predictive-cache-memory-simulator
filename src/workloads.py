@@ -5,7 +5,10 @@ Owner: Shivangi
 
 import random
 from dataclasses import dataclass
-
+import csv
+import random
+from dataclasses import dataclass
+from pathlib import Path
 
 WEB_SERVER_LOG_DATASET = "mindweave/web-server-logs"
 
@@ -99,6 +102,36 @@ def generate_zipfian_traffic(length=10000, pool=PAGE_POOL, exponent=1.35, seed=4
     rng = random.Random(seed)
     weights = [1.0 / (rank ** exponent) for rank in range(1, len(pool) + 1)]
     return rng.choices(pool, weights=weights, k=length)
+
+# Real-world clickstream: UCI e-shop clothing dataset
+def load_clothing_clickstream_urls(
+    filepath="data/e-shop clothing 2008.csv",
+    limit=None,
+):
+    if limit is not None and (
+        not isinstance(limit, int) or isinstance(limit, bool) or limit < 0
+    ):
+        raise ValueError("limit must be a non-negative integer or None")
+
+    path = Path(filepath)
+    if not path.exists():
+        raise FileNotFoundError(f"Clothing dataset not found at: {path.resolve()}")
+
+    def request_paths():
+        count = 0
+        if limit == 0:
+            return
+        with path.open(mode="r", encoding="utf-8") as f:
+            reader = csv.DictReader(f, delimiter=";")
+            for row in reader:
+                if limit is not None and count >= limit:
+                    break
+                category = row["page 1 (main category)"].strip()
+                model = row["page 2 (clothing model)"].strip().lower()
+                yield f"/cat-{category}/{model}"
+                count += 1
+
+    return request_paths()
 
 
 # Quick self-check: run `python workloads.py`

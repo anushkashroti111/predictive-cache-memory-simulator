@@ -4,11 +4,21 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { compare, runOne, trace } from "./api";
-import type { CompareRow, Policy, RunResult, Trace, Workload } from "./api";
+import type { CompareRow, DatasetSource, Policy, RunResult, Trace, Workload } from "./api";
 
 const SIZES = [1000, 10000, 50000, 500000];
-const NAMES: Record<string, string> = { random: "Random", looping: "Looping", zipfian: "Zipfian" };
-const COLORS: Record<string, string> = { random: "#8b7cf6", looping: "#f59e6b", zipfian: "#4fd18b" };
+const NAMES: Record<string, string> = {
+  random: "Random",
+  looping: "Looping",
+  zipfian: "Zipfian",
+  clothing: "E-Shop Clothing",
+};
+const COLORS: Record<string, string> = {
+  random: "#8b7cf6",
+  looping: "#f59e6b",
+  zipfian: "#4fd18b",
+  clothing: "#38bdf8",
+};
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 function Card({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
@@ -21,7 +31,8 @@ function Card({ icon, label, value }: { icon: React.ReactNode; label: string; va
 }
 
 export default function App() {
-  const [workload, setWorkload] = useState<Workload>("zipfian");
+  const [dataset, setDataset] = useState<DatasetSource>("huggingface");
+  const [syntheticPattern, setSyntheticPattern] = useState<"random" | "looping" | "zipfian">("zipfian");
   const [size, setSize] = useState(50000);
   const [topK, setTopK] = useState(20);
   const [seed, setSeed] = useState(42);
@@ -33,16 +44,20 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [status, setStatus] = useState<"Ready" | "Running" | "Complete" | "Error">("Ready");
 
+  const activeWorkload: Workload = dataset === "clothing" ? "clothing" : syntheticPattern;
+
   const run = useCallback(async () => {
     setStatus("Running"); setPlaying(false);
     try {
-      const params = { workload, size, seed, policy, top_k: topK };
+      const params = { workload: activeWorkload, size, seed, policy, top_k: topK };
       const [r, c, t] = await Promise.all([
-        runOne(params), compare({ size, seed, policy }), trace({ workload, size, seed, policy, steps: 200 }),
+        runOne(params),
+        compare({ size, seed, policy }),
+        trace({ workload: activeWorkload, size, seed, policy, steps: 200 }),
       ]);
       setResult(r); setRows(c); setTr(t); setStep(0); setStatus("Complete");
     } catch { setStatus("Error"); }
-  }, [workload, size, seed, policy, topK]);
+  }, [activeWorkload, size, seed, policy, topK]);
 
   useEffect(() => { run(); /* first load */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -52,9 +67,17 @@ export default function App() {
     return () => clearInterval(id);
   }, [playing, tr]);
 
-  const reset = () => { setWorkload("zipfian"); setSize(50000); setTopK(20); setSeed(42); setPolicy("frequency_recency"); };
+  const reset = () => {
+    setDataset("huggingface");
+    setSyntheticPattern("zipfian");
+    setSize(50000);
+    setTopK(20);
+    setSeed(42);
+    setPolicy("frequency_recency");
+  };
+
   const cur = tr?.rows[step];
-  const chart = rows.map((r) => ({ name: NAMES[r.workload], accuracy: r.accuracy, ms: r.latency_ms, key: r.workload }));
+  const chart = rows.map((r) => ({ name: NAMES[r.workload] ?? r.workload, accuracy: r.accuracy, ms: r.latency_ms, key: r.workload }));
   const policyLabel = policy === "transition" ? "Transition policy" : "Frequency + recency";
 
   return (
@@ -78,29 +101,57 @@ export default function App() {
         <aside className="card controls">
           <div className="eyebrow">Configuration</div>
           <h2>Simulation controls</h2>
-          <label>Workload
-            <select value={workload} onChange={(e) => setWorkload(e.target.value as Workload)}>
-              <option value="random">Random</option><option value="looping">Looping</option><option value="zipfian">Zipfian</option>
+
+          <label>Dataset source
+            <select value={dataset} onChange={(e) => setDataset(e.target.value as DatasetSource)}>
+              <option value="huggingface">Hugging Face / Synthetic Suite</option>
+              <option value="clothing">UCI E-Shop Clothing 2008 (Raw)</option>
             </select>
           </label>
+
+          {dataset === "huggingface" ? (
+            <label>Traffic pattern
+              <select
+                value={syntheticPattern}
+                onChange={(e) => setSyntheticPattern(e.target.value as "random" | "looping" | "zipfian")}
+              >
+                <option value="random">Random</option>
+                <option value="looping">Looping</option>
+                <option value="zipfian">Zipfian</option>
+              </select>
+            </label>
+          ) : (
+            <div style={{ fontSize: "12px", color: "var(--mut)", marginBottom: "12px", padding: "10px 12px", background: "#0f1219", border: "1px solid var(--line)", borderRadius: "8px" }}>
+              Raw sequential clickstream (165,474 clicks). Synthetic patterns and seeding are disabled.
+            </div>
+          )}
+
           <label>Prediction policy
             <select value={policy} onChange={(e) => setPolicy(e.target.value as Policy)}>
               <option value="frequency_recency">Frequency + recency</option>
               <option value="transition">Transition (previous page)</option>
             </select>
           </label>
-          <label>Input size
-            <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
-              {SIZES.map((s) => <option key={s} value={s}>{fmt(s)} accesses</option>)}
-            </select>
-          </label>
+
+          {dataset === "huggingface" && (
+            <label>Input size
+              <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+                {SIZES.map((s) => <option key={s} value={s}>{fmt(s)} accesses</option>)}
+              </select>
+            </label>
+          )}
+
           <label>Top-K items
             <input type="number" min={1} max={100} value={topK} onChange={(e) => setTopK(Number(e.target.value) || 1)} />
           </label>
-          <label>Seed
-            <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value) || 0)} />
-          </label>
-          <button className="primary wide" onClick={run}><Play size={15} />Run selected workload</button>
+
+          {dataset === "huggingface" && (
+            <label>Seed
+              <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value) || 0)} />
+            </label>
+          )}
+
+          <button className="primary wide" onClick={run}><Play size={15} />Run selected dataset</button>
         </aside>
 
         <section className="stats">

@@ -6,12 +6,14 @@ Start (from the project root):  uvicorn backend.app:app --reload --port 8000
 import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-SRC = Path(__file__).resolve().parent.parent / "src"
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
 from cache_map import CustomHashMap, fnv1a_hash, normalize_url  # noqa: E402
@@ -29,21 +31,25 @@ from workloads import (  # noqa: E402
     generate_looping_traffic,
     generate_random_traffic,
     generate_zipfian_traffic,
+    load_clothing_clickstream_urls,
 )
 
 app = FastAPI(title="Predictive Cache Simulator API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-WORKLOADS = ("random", "looping", "zipfian")
+WORKLOADS = ("random", "looping", "zipfian", "clothing")
+CLOTHING_CSV = ROOT / "data" / "e-shop clothing 2008.csv"
 
 
-def make_urls(workload: str, size: int, seed: int):
+def make_urls(workload: str, size: int, seed: int, limit: Optional[int] = None):
     if workload == "random":
         return generate_random_traffic(length=size, seed=seed)
     if workload == "looping":
         return generate_looping_traffic(length=size)
     if workload == "zipfian":
         return generate_zipfian_traffic(length=size, seed=seed)
+    if workload == "clothing":
+        return list(load_clothing_clickstream_urls(filepath=CLOTHING_CSV, limit=limit))
     raise HTTPException(400, f"unknown workload {workload!r}")
 
 
@@ -52,13 +58,15 @@ def check(workload: str, policy: str, size: int):
         raise HTTPException(400, f"workload must be one of {WORKLOADS}")
     if policy not in PREDICTION_POLICIES:
         raise HTTPException(400, f"policy must be one of {PREDICTION_POLICIES}")
-    if not 2 <= size <= 500_000:
+    if workload != "clothing" and not 2 <= size <= 500_000:
         raise HTTPException(400, "size must be between 2 and 500000")
 
 
 @lru_cache(maxsize=64)
 def _run(workload: str, size: int, seed: int, policy: str, top_k: int):
-    urls = list(make_urls(workload, size, seed))
+    effective_size = 0 if workload == "clothing" else size
+    effective_seed = 0 if workload in ("clothing", "looping") else seed
+    urls = list(make_urls(workload, effective_size, effective_seed))
     result = run_simulation(urls, workload_name=workload, policy=policy)
     engine = IngestionEngine()
     engine.ingest_stream(urls)
@@ -94,7 +102,7 @@ def trace(workload: str = "zipfian", size: int = 50_000, seed: int = 42,
     """Step-by-step view of the first requests: bucket, prediction, hit or miss."""
     check(workload, policy, size)
     steps = max(1, min(steps, 500))
-    urls = make_urls(workload, min(size, steps + 1), seed)
+    urls = make_urls(workload, min(size, steps + 1), seed, limit=steps + 1)
     engine = IngestionEngine()
     baseline = CachePredictor(engine.heap)
     transition = TransitionPredictor()
@@ -137,8 +145,6 @@ def health():
     return {"status": "ok"}
 
 
-# Serve the built React app from the same server (used when deployed).
-# Build it first with: cd frontend && npm install && npm run build
-DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+DIST = ROOT / "frontend" / "dist"
 if DIST.exists():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="web")

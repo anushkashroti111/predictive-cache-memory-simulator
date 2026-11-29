@@ -13,6 +13,7 @@ from workloads import (
     generate_looping_traffic,
     generate_random_traffic,
     generate_zipfian_traffic,
+    load_clothing_clickstream_urls,
     load_web_server_log_urls,
 )
 
@@ -198,9 +199,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Predictive cache simulator")
     parser.add_argument(
         "--dataset",
-        choices=("synthetic", "web-server-logs"),
-        default="synthetic",
-        help="request source (default: synthetic benchmark suite)",
+        choices=("synthetic", "web-server-logs", "clothing"),
+        default="clothing",
+        help="request source (default: clothing)",
     )
     parser.add_argument("--limit", type=int, help="maximum access-log rows to process")
     parser.add_argument("--csv", default="benchmark_results.csv", help="results CSV path")
@@ -213,26 +214,37 @@ if __name__ == "__main__":
     parser.add_argument(
         "--compare-policies",
         action="store_true",
-        help="compare both policies on identical synthetic workloads",
+        help="compare both policies on identical workloads",
     )
     args = parser.parse_args()
 
-    if args.dataset == "web-server-logs":
-        if args.compare_policies:
-            parser.error("--compare-policies is only supported with synthetic workloads")
-        results = run_simulation(
-            load_web_server_log_urls(limit=args.limit),
-            workload_name="web-server-logs",
-            csv_output_path=args.csv,
-            policy=args.policy,
+    if args.dataset in ("web-server-logs", "clothing"):
+        stream = (
+            load_web_server_log_urls(limit=args.limit)
+            if args.dataset == "web-server-logs"
+            else load_clothing_clickstream_urls(limit=args.limit)
         )
-        print(results)
+        if args.compare_policies:
+            comparison_results = compare_prediction_policies(
+                stream, workload_name=args.dataset
+            )
+            _write_results_csv(args.csv, comparison_results)
+            for res in comparison_results:
+                print(res)
+        else:
+            results = run_simulation(
+                stream,
+                workload_name=args.dataset,
+                csv_output_path=args.csv,
+                policy=args.policy,
+            )
+            print(results)
     else:
         if args.limit is not None:
-            parser.error("--limit is only supported with --dataset web-server-logs")
+            parser.error("--limit is only supported with real datasets")
         if args.compare_policies:
             run_policy_comparison_suite(output_csv=args.csv)
         elif args.policy != POLICY_FREQUENCY_RECENCY:
-            parser.error("--policy is only supported with --dataset web-server-logs")
+            parser.error("--policy is only supported with real datasets")
         else:
             run_full_benchmark_suite(output_csv=args.csv)
